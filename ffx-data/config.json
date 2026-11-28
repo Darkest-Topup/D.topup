@@ -2,7 +2,20 @@
   "logo": "logo-1795838489774.png",
   "ffBanner": null,
   "banners": null,
-  "quick": null,
+  "quick": [
+    {
+      "label": "WhatsApp",
+      "url": "https://wa.me/8801740630116"
+    },
+    {
+      "label": "Join Group",
+      "url": ""
+    },
+    {
+      "label": "YouTube",
+      "url": ""
+    }
+  ],
   "images": null,
   "prod": null,
   "texts": {
