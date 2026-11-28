@@ -6,6 +6,7 @@
   "images": null,
   "prod": null,
   "texts": {
-    "siteName": "Darkest Top Up"
+    "siteName": "Darkest Top Up",
+    "warn": "ওয়েবসাইটের কাজ চলমান ‌ আর কয়েকদিন পর সবাই অর্ডার করতে পারবেন"
   }
 }
