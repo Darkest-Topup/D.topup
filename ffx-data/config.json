@@ -1,7 +1,11 @@
 {
   "logo": "logo-1795838489774.png",
   "ffBanner": null,
-  "banners": null,
+  "banners": [
+    "banner-1795839334328-7642.jpg",
+    "default:Banner 2.jpg",
+    "default:Banner 3.jpg"
+  ],
   "quick": [
     {
       "label": "WhatsApp",
