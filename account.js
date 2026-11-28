@@ -1,7 +1,7 @@
 // =======================================================
-// WEBSITE NAME (NICKNAME)
+// WEBSITE NAME (Darkest Top Up)
 // =======================================================
-var website_name = "YASIN";
+var website_name = "Darkest Top Up";
 
 // =======================================================
 // TELEGRAM CHANNEL LINK
