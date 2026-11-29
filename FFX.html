@@ -3272,13 +3272,12 @@ setInterval(fetchFreshAccountConfig, 15000);
   sync();
 })();
 </script>
+<script src="/public/js/user-system.js"></script>
 <script>
 // ==========================================
-// 16. LOGIN PAGE
+// 16. LOGIN PAGE — opens the shared Email + Google authentication dialog
 // ==========================================
 (function(){
-  // Google লগইন সিস্টেম যুক্ত করলে এখানে আপনার লিংক বসান (যেমন: '/auth/google')
-  var GOOGLE_LOGIN_URL = '#';
   var panel=document.getElementById('accPanel');
   function sync(){
     if(location.hash==='#login'){
@@ -3288,8 +3287,8 @@ setInterval(fetchFreshAccountConfig, 15000);
     }
   }
   document.getElementById('lgGoogle').onclick=function(){
-    if(GOOGLE_LOGIN_URL && GOOGLE_LOGIN_URL!=='#') location.href=GOOGLE_LOGIN_URL;
-    else { var t=document.getElementById('toast'); t.textContent='Google লগইন এখনও যুক্ত করা হয়নি'; t.classList.add('show'); setTimeout(function(){t.classList.remove('show')},2400); }
+    if(window.FFApp && typeof window.FFApp.openAuth==='function') window.FFApp.openAuth('login');
+    else { var t=document.getElementById('toast'); t.textContent='Login system লোড হয়নি। পেজ রিফ্রেশ করুন।'; t.classList.add('show'); setTimeout(function(){t.classList.remove('show')},2400); }
   };
   window.addEventListener('hashchange',sync); sync();
 })();
