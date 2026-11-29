@@ -3,7 +3,6 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
-const userAuth = require('./user-auth');
 
 const GH_TOKEN = process.env['FFX-G'] || process.env.FFX_G || '';
 const GH_REPO = (process.env['FFX-REPO'] || process.env.FFX_REPO || process.env.RENDER_GIT_REPO_SLUG || '').trim();
@@ -645,9 +644,198 @@ function removeUpload(name) {
   if (name && SAFE_FILE.test(name)) fs.unlink(path.join(UPLOAD_DIR, name), function () {});
 }
 
-async function handleApi(req, res, pathname) {
+
+// -----------------------------------------------------------------------------
+// User authentication (email/password + Google Identity Services)
+// Uses the existing mongoose dependency and MONGODB_URI Render environment value.
+const USER_SESSION_SECRET = process.env.FFX_SESSION_SECRET || '';
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+let userMongoPromise = null;
+let UserModel = null;
+
+async function getUserModel() {
+  if (UserModel) return UserModel;
+  const uri = process.env.MONGODB_URI || '';
+  if (!uri) throw new Error('Render Environment-এ MONGODB_URI সেট করা নেই');
+  const mongoose = require('mongoose');
+  if (mongoose.connection.readyState === 0) {
+    if (!userMongoPromise) {
+      userMongoPromise = mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 })
+        .catch(function (err) { userMongoPromise = null; throw err; });
+    }
+    await userMongoPromise;
+  } else if (mongoose.connection.readyState === 2) {
+    await mongoose.connection.asPromise();
+  }
+  const schema = new mongoose.Schema({
+    name: { type: String, required: true, maxlength: 80 },
+    email: { type: String, required: true, lowercase: true, trim: true, unique: true, index: true },
+    passwordHash: { type: String, default: '' },
+    googleSub: { type: String, default: '', index: true },
+    balance: { type: Number, default: 0, min: 0 },
+    createdAt: { type: Date, default: Date.now }
+  }, { versionKey: false });
+  UserModel = mongoose.models.DarkestUser || mongoose.model('DarkestUser', schema);
+  return UserModel;
+}
+
+function authCookieValue(req) {
+  const raw = String(req.headers.cookie || '');
+  const found = raw.split(';').map(function (x) { return x.trim(); })
+    .find(function (x) { return x.startsWith('ffx_user_session='); });
+  return found ? decodeURIComponent(found.slice('ffx_user_session='.length)) : '';
+}
+function makeUserSession(userId) {
+  if (!USER_SESSION_SECRET || USER_SESSION_SECRET.length < 32) {
+    throw new Error('FFX_SESSION_SECRET কমপক্ষে ৩২ অক্ষরের হতে হবে');
+  }
+  const exp = Date.now() + (7 * 24 * 60 * 60 * 1000);
+  const payload = Buffer.from(JSON.stringify({ id: String(userId), exp: exp })).toString('base64url');
+  const sig = crypto.createHmac('sha256', USER_SESSION_SECRET).update(payload).digest('base64url');
+  return payload + '.' + sig;
+}
+function readUserSession(req) {
   try {
-    if (pathname.startsWith('/api/auth/')) return await userAuth.handle(req, res, pathname);
+    if (!USER_SESSION_SECRET || USER_SESSION_SECRET.length < 32) return null;
+    const token = authCookieValue(req);
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    const expected = crypto.createHmac('sha256', USER_SESSION_SECRET).update(parts[0]).digest();
+    const actual = Buffer.from(parts[1], 'base64url');
+    if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
+    const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+    if (!payload.id || !Number.isFinite(payload.exp) || payload.exp < Date.now()) return null;
+    return payload.id;
+  } catch (_) { return null; }
+}
+function setUserCookie(res, token) {
+  res.setHeader('Set-Cookie', 'ffx_user_session=' + encodeURIComponent(token) +
+    '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800');
+}
+function clearUserCookie(res) {
+  res.setHeader('Set-Cookie', 'ffx_user_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+}
+function publicUser(user) {
+  return { id: String(user._id), name: user.name, email: user.email, balance: Number(user.balance) || 0 };
+}
+function validateEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
+}
+function hashUserPassword(password) {
+  return new Promise(function (resolve, reject) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    crypto.scrypt(String(password), salt, 64, function (err, key) {
+      if (err) return reject(err);
+      resolve('scrypt$' + salt + '$' + key.toString('hex'));
+    });
+  });
+}
+function verifyUserPassword(password, saved) {
+  return new Promise(function (resolve, reject) {
+    const p = String(saved || '').split('$');
+    if (p.length !== 3 || p[0] !== 'scrypt') return resolve(false);
+    crypto.scrypt(String(password), p[1], 64, function (err, key) {
+      if (err) return reject(err);
+      const old = Buffer.from(p[2], 'hex');
+      resolve(old.length === key.length && crypto.timingSafeEqual(old, key));
+    });
+  });
+}
+async function verifyGoogleCredential(credential) {
+  if (!GOOGLE_CLIENT_ID) throw new Error('GOOGLE_CLIENT_ID Render Environment-এ সেট করা নেই');
+  if (typeof credential !== 'string' || credential.length < 50 || credential.length > 10000) {
+    throw new Error('Google credential পাওয়া যায়নি');
+  }
+  const url = 'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential);
+  const response = await fetch(url, { method: 'GET' });
+  if (!response.ok) throw new Error('Google পরিচয় যাচাই করা যায়নি');
+  const info = await response.json();
+  if (info.aud !== GOOGLE_CLIENT_ID || info.email_verified !== 'true' || !info.email || !info.sub) {
+    throw new Error('Google অ্যাকাউন্ট যাচাই ব্যর্থ হয়েছে');
+  }
+  return {
+    name: String(info.name || info.given_name || info.email.split('@')[0]).slice(0, 80),
+    email: String(info.email).toLowerCase(),
+    googleSub: String(info.sub)
+  };
+}
+async function handleUserAuth(req, res, pathname) {
+  try {
+    if (req.method === 'GET' && pathname === '/api/auth/config') {
+      return sendJson(res, 200, { googleClientId: GOOGLE_CLIENT_ID });
+    }
+    if (req.method === 'GET' && pathname === '/api/auth/me') {
+      const id = readUserSession(req);
+      if (!id) return sendJson(res, 200, { user: null });
+      const User = await getUserModel();
+      const user = await User.findById(id).select('_id name email balance').lean();
+      if (!user) { clearUserCookie(res); return sendJson(res, 200, { user: null }); }
+      return sendJson(res, 200, { user: publicUser(user) });
+    }
+    if (req.method === 'POST' && pathname === '/api/auth/logout') {
+      clearUserCookie(res);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && (pathname === '/api/auth/register' || pathname === '/api/auth/login')) {
+      const body = await readJson(req, 8192);
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      if (!validateEmail(email)) return sendJson(res, 400, { error: 'সঠিক ইমেইল দিন' });
+      if (password.length < 8 || password.length > 128) return sendJson(res, 400, { error: 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে' });
+      const User = await getUserModel();
+      let user;
+      if (pathname.endsWith('/register')) {
+        const name = String(body.name || '').trim().slice(0, 80);
+        if (name.length < 2) return sendJson(res, 400, { error: 'আপনার নাম লিখুন' });
+        const existing = await User.findOne({ email: email });
+        if (existing) return sendJson(res, 409, { error: 'এই ইমেইল দিয়ে অ্যাকাউন্ট আগে থেকেই আছে' });
+        const passwordHash = await hashUserPassword(password);
+        try { user = await User.create({ name: name, email: email, passwordHash: passwordHash }); }
+        catch (e) {
+          if (e && e.code === 11000) return sendJson(res, 409, { error: 'এই ইমেইল দিয়ে অ্যাকাউন্ট আগে থেকেই আছে' });
+          throw e;
+        }
+      } else {
+        user = await User.findOne({ email: email });
+        if (!user || !user.passwordHash || !(await verifyUserPassword(password, user.passwordHash))) {
+          return sendJson(res, 401, { error: 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়' });
+        }
+      }
+      setUserCookie(res, makeUserSession(user._id));
+      return sendJson(res, 200, { user: publicUser(user) });
+    }
+    if (req.method === 'POST' && pathname === '/api/auth/google') {
+      const body = await readJson(req, 12000);
+      const identity = await verifyGoogleCredential(body.credential);
+      const User = await getUserModel();
+      let user = await User.findOne({ $or: [{ googleSub: identity.googleSub }, { email: identity.email }] });
+      if (!user) {
+        user = await User.create({
+          name: identity.name, email: identity.email, googleSub: identity.googleSub
+        });
+      } else if (!user.googleSub) {
+        user.googleSub = identity.googleSub;
+        if (!user.name) user.name = identity.name;
+        await user.save();
+      }
+      setUserCookie(res, makeUserSession(user._id));
+      return sendJson(res, 200, { user: publicUser(user) });
+    }
+    return sendJson(res, 404, { error: 'Not found' });
+  } catch (e) {
+    const msg = String((e && e.message) || '');
+    if (/MONGODB_URI|MONGODB|Mongo|buffering timed out|ECONN|Server selection/i.test(msg)) {
+      console.error('User auth database error:', msg);
+      return sendJson(res, 503, { error: 'ডাটাবেজ সংযোগ হচ্ছে না। Render-এর MONGODB_URI পরীক্ষা করুন।' });
+    }
+    console.error('User auth error:', msg);
+    return sendJson(res, 400, { error: msg || 'লগইন করা যায়নি' });
+  }
+}
+
+async function handleApi(req, res, pathname) {
+  if (pathname.startsWith('/api/auth/')) return handleUserAuth(req, res, pathname);
+  try {
     if (req.method === 'POST' && pathname === '/api/admin/login') {
       if (!ADMIN_PASSWORD) return sendJson(res, 503, { error: 'Render এ FFX-PASS সেট করা নেই। Environment এ FFX-PASS যোগ করে আবার Deploy করুন।' });
       const ip = clientIp(req);

@@ -1,24 +1,27 @@
-Darkest Top up — User Authentication Update
+Darkest Top up - Login System Update
 
-ফাইল বসানোর স্থান (প্রজেক্টের root):
-- server.js                 (পুরোনোটি এই আপডেটেড ফাইল দিয়ে replace করুন)
-- package.json              (আপডেটেড)
-- user-auth.js               (নতুন ফাইল)
-- FFX.html                   (আপডেটেড)
-- public/js/user-system.js   (নতুন/আপডেটেড ফাইল; public/js ফোল্ডার তৈরি করুন)
+এই ZIP-এ থাকা ফাইল:
+- FFX.html
+- server.js
+- user-system.js
 
-Render Environment Variables:
-- MONGODB_URI = আপনার MongoDB Atlas connection string (আগে থেকে থাকলে পরিবর্তন করবেন না)
-- GOOGLE_CLIENT_ID = আপনার OAuth Client ID
-- GOOGLE_CLIENT_SECRET = আপনার OAuth Client Secret (কখনো public করবেন না)
-- FFX_SESSION_SECRET = নতুন দীর্ঘ random secret (কমপক্ষে 32 অক্ষর; নিজে তৈরি করে Render-এ রাখুন)
-- FFX_PASS, FFX-G, FFX-REPO, FFX-BRANCH = আগের মতোই রাখুন; মুছবেন না।
+গুরুত্বপূর্ণ:
+1) আগে GitHub repository-এর একটি backup/ZIP নিজের কাছে রাখুন।
+2) ZIP-এর তিনটি ফাইল repository-এর root-এ (প্রথম পাতায়) আপলোড/Replace করুন।
+3) Render-এর Root Directory ফাঁকা বা repository root-এ থাকতে হবে।
+4) Render Environment-এ এই variable-গুলো থাকতে হবে:
+   - MONGODB_URI = আপনার MongoDB Atlas connection string
+   - GOOGLE_CLIENT_ID = Google OAuth Client ID
+   - GOOGLE_CLIENT_SECRET = এখানে backend-এ ব্যবহার করা হয়নি; এটি গোপন রাখুন
+   - FFX_SESSION_SECRET = নিজে তৈরি করা নতুন, গোপন, কমপক্ষে 32 অক্ষরের random value
+5) আগের FFX_SESSION_SECRET এই কথোপকথনে প্রকাশিত হয়েছে; নিরাপত্তার জন্য সেটি বদলে নতুন গোপন মান দিন।
+6) Save Changes করে Render deploy করুন।
+7) Deploy শেষে /api/auth/config খুললে JSON-এ googleClientId দেখাবে।
+8) /user-system.js খুললে JavaScript কোড দেখা উচিত।
 
-Google Cloud OAuth client:
-- Authorized JavaScript origins: https://darkest-top-up.onrender.com
-- এই Google Identity Services ID-token flow-এ Authorized redirect URI লাগে না; Redirect URI ফাঁকা রাখুন।
-
-Deploy-এর পরে /api/auth/config খুলে googleClientId দেখুন। Password কমপক্ষে 8 অক্ষর হতে হবে।
-
-গুরুত্বপূর্ণ সীমা:
-এই আপডেট Email registration/login, Google login এবং /api/auth/me, /api/auth/logout যুক্ত করে। user-system.js-এ থাকা wallet/order/payment UI-এর জন্য আলাদা server API দরকার; এই প্যাকেজ সেগুলো তৈরি করে না। তাই wallet, order, add-money বা payment ফিচার এখনো সম্পূর্ণ হবে না। Admin Panel-এর বিদ্যমান কোড অক্ষত রাখার জন্য server.js-এ শুধু auth module dispatch যুক্ত করা হয়েছে।
+নোট:
+- এই আপডেটে Email/Password এবং Google sign-in-এর API যোগ করা হয়েছে।
+- Google ID token Google-এর tokeninfo endpoint দিয়ে যাচাই হয়।
+- বর্তমান Admin API/storage code অক্ষত রাখা হয়েছে।
+- Wallet, payment, order, top-up API এই আপডেটে তৈরি করা হয়নি; সেগুলোর জন্য আলাদা backend কাজ প্রয়োজন।
+- বাস্তব ডাটাবেজ ও Google OAuth credentials ছাড়া live login সফল হয়েছে বলে নিশ্চিত করা যাচ্ছে না।

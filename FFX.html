@@ -3272,10 +3272,9 @@ setInterval(fetchFreshAccountConfig, 15000);
   sync();
 })();
 </script>
-<script src="/public/js/user-system.js"></script>
 <script>
 // ==========================================
-// 16. LOGIN PAGE — opens the shared Email + Google authentication dialog
+// 16. LOGIN PAGE
 // ==========================================
 (function(){
   var panel=document.getElementById('accPanel');
@@ -3287,8 +3286,14 @@ setInterval(fetchFreshAccountConfig, 15000);
     }
   }
   document.getElementById('lgGoogle').onclick=function(){
-    if(window.FFApp && typeof window.FFApp.openAuth==='function') window.FFApp.openAuth('login');
-    else { var t=document.getElementById('toast'); t.textContent='Login system লোড হয়নি। পেজ রিফ্রেশ করুন।'; t.classList.add('show'); setTimeout(function(){t.classList.remove('show')},2400); }
+    if(window.FFApp && typeof window.FFApp.openAuth==='function') {
+      window.FFApp.openAuth('login');
+    } else {
+      var t=document.getElementById('toast');
+      t.textContent='লগইন সিস্টেম লোড হয়নি। পেজ রিফ্রেশ করুন।';
+      t.classList.add('show');
+      setTimeout(function(){t.classList.remove('show')},2400);
+    }
   };
   window.addEventListener('hashchange',sync); sync();
 })();
@@ -3339,5 +3344,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   window.addEventListener('hashchange',sync); sync();
 })();
 </script>
+
+<script src="/user-system.js" defer></script>
 </body>
 </html>
