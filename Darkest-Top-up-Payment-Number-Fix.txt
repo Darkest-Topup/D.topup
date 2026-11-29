@@ -1,0 +1,27 @@
+Darkest Top up — Add Money নম্বর দেখানোর ছোট Fix
+
+সমস্যা:
+user-system.js `/api/wallet/payment-info` থেকে নম্বর চায়। কিন্তু লগইন আপডেটের server.js-এ এই GET route যোগ না থাকলে নম্বর আসে না।
+
+করণীয়:
+1) GitHub-এর মূল ফোল্ডারের server.js খুলে Edit (পেন্সিল) চাপো।
+2) `async function handleApi(req, res, pathname) {` খুঁজে বের করো।
+3) ওই ফাংশনের ভেতরে `try {` লাইনের ঠিক পরেই নিচের কোড বসাও।
+4) Commit changes করো, তারপর Render-এ Deploy করো।
+
+কোড:
+
+    if (req.method === 'GET' && pathname === '/api/wallet/payment-info') {
+      return sendJson(res, 200, {
+        bkash: (process.env.PAY_BKASH || '').trim(),
+        nagad: (process.env.PAY_NAGAD || '').trim(),
+        rocket: (process.env.PAY_ROCKET || '').trim()
+      });
+    }
+
+গুরুত্বপূর্ণ:
+- কোডটি `handleApi` ফাংশনের `try {`-এর ভেতরে বসাতে হবে; অন্য ফাংশনের বাইরে নয়।
+- `PAY_BKASH`, `PAY_NAGAD`, `PAY_ROCKET` Render Environment-এ থাকতে হবে।
+- নম্বরগুলো API-তে দেখা যাবে: /api/wallet/payment-info
+- এই ছোট Fix শুধু নম্বর দেখাবে। Add Money অনুরোধ জমা, অ্যাডমিন approval ও wallet balance যোগ করার API আলাদা করে পরীক্ষা করতে হবে।
+- server.js-এর অন্য কোনো অংশ মুছবে বা বদলাবে না।
