@@ -1,27 +1,19 @@
-Darkest Top up - Login System Update
+DARKest TOP UP — WALLET + LIVE ORDERS MODULES
 
-এই ZIP-এ থাকা ফাইল:
-- FFX.html
-- server.js
-- user-system.js
+এই প্যাকে FF Diamond BD ZIP থেকে শুধু Wallet / Orders সম্পর্কিত backend module নেওয়া হয়েছে। Logo/banner/image বাদ।
 
-গুরুত্বপূর্ণ:
-1) আগে GitHub repository-এর একটি backup/ZIP নিজের কাছে রাখুন।
-2) ZIP-এর তিনটি ফাইল repository-এর root-এ (প্রথম পাতায়) আপলোড/Replace করুন।
-3) Render-এর Root Directory ফাঁকা বা repository root-এ থাকতে হবে।
-4) Render Environment-এ এই variable-গুলো থাকতে হবে:
-   - MONGODB_URI = আপনার MongoDB Atlas connection string
-   - GOOGLE_CLIENT_ID = Google OAuth Client ID
-   - GOOGLE_CLIENT_SECRET = এখানে backend-এ ব্যবহার করা হয়নি; এটি গোপন রাখুন
-   - FFX_SESSION_SECRET = নিজে তৈরি করা নতুন, গোপন, কমপক্ষে 32 অক্ষরের random value
-5) আগের FFX_SESSION_SECRET এই কথোপকথনে প্রকাশিত হয়েছে; নিরাপত্তার জন্য সেটি বদলে নতুন গোপন মান দিন।
-6) Save Changes করে Render deploy করুন।
-7) Deploy শেষে /api/auth/config খুললে JSON-এ googleClientId দেখাবে।
-8) /user-system.js খুললে JavaScript কোড দেখা উচিত।
+গুরুত্বপূর্ণ: এগুলো এখনই GitHub-এর root-এ কপি করে Deploy করবেন না। আপনার Darkest Top up-এর বর্তমান server.js-এর auth/session কাঠামোর সঙ্গে API router যুক্ত করতে হবে। না হলে Google Login / profile বা admin panel ভেঙে যেতে পারে।
 
-নোট:
-- এই আপডেটে Email/Password এবং Google sign-in-এর API যোগ করা হয়েছে।
-- Google ID token Google-এর tokeninfo endpoint দিয়ে যাচাই হয়।
-- বর্তমান Admin API/storage code অক্ষত রাখা হয়েছে।
-- Wallet, payment, order, top-up API এই আপডেটে তৈরি করা হয়নি; সেগুলোর জন্য আলাদা backend কাজ প্রয়োজন।
-- বাস্তব ডাটাবেজ ও Google OAuth credentials ছাড়া live login সফল হয়েছে বলে নিশ্চিত করা যাচ্ছে না।
+ফিচারগুলো:
+1) Wallet: payment-info, add-money request, transaction history, request history, redeem support.
+2) Orders: নিজের order history, wallet দিয়ে order, instant payment order.
+3) Live Orders: public endpoint /api/live-orders — শুধু Completed order, customer name আংশিক mask করে দেখাবে; UID, ফোন, email প্রকাশ করে না।
+
+প্রয়োজনীয় Render env:
+- MONGODB_URI (অবশ্যই)
+- PAY_BKASH, PAY_NAGAD, PAY_ROCKET (পেমেন্ট নম্বর দেখানোর জন্য)
+- payment auto verification-এর জন্য SMS webhook / provider সেটআপ আলাদা; শুধু নম্বর দেখালে টাকা অটো যোগ হবে না। Manual add-money approval-এর জন্য admin side endpoint যুক্ত করতে হবে।
+
+নোট: payment numbers display এবং add-money request submission এই module-এ আছে। সত্যিকারের bKash/Nagad/Rocket gateway বা SMS auto-verification credentials ছাড়া auto-credit নিশ্চিত নয়। Admin approval route না যুক্ত করে customer balance-এ সরাসরি credit করবেন না।
+
+ইন্টিগ্রেশনের আগে দরকার: GitHub-এ বর্তমানে Deploy করা Darkest Top up-এর একদম বর্তমান server.js ফাইল। সেটি দিলে আমি এই module-গুলো আপনার auth/session-এর সঙ্গে মিলিয়ে একসঙ্গে কাজ করার মতো করে দেব।
